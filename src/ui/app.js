@@ -461,10 +461,12 @@
         const result = await repo.importBackup(file);
         core.updateSettings(result.settings);
         stats = new StatsTracker(result.stats);
+        presets = result.presets || [];
         saveSettings();
         saveStats();
         fillSettingsForm();
         render();
+        renderPresets();
         toast('✅ Данные импортированы из файла');
       } catch (e) {
         showError(e);
@@ -537,6 +539,8 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      // BUG-002: при открытой форме пресета горячие клавиши таймера неактивны
+      if (!el.presetModal.hidden) return;
       if (e.target.matches('input, textarea, select')) return;
       if (e.code === 'Space') {
         e.preventDefault();

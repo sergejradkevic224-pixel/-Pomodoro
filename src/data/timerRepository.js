@@ -72,40 +72,77 @@ class TimerRepository {
 
   /* ----- Файлы: резервная копия (экспорт/импорт) ----- */
 
-  /** Скачивание объединённой резервной копии (настройки + статистика). */
-  async exportBackup(filename) {
+  /**
+   * Сборка payload резервной копии: настройки + статистика + пресеты.
+   * Выделена в отдельный метод, чтобы логику можно было тестировать без DOM.
+   */
+  async buildBackup() {
     const settings = await this.store.load('settings', null);
     const stats = await this.store.load('stats', null);
-    if (!settings && !stats) {
+    const presets = await this.store.load('presets', null);
+    const hasPresets = Array.isArray(presets) && presets.length > 0;
+    if (settings === null && stats === null && !hasPresets) {
       throw new DataError(DataErrorCodes.EMPTY_DATA, 'Нет данных для экспорта');
     }
-    const payload = {
+    return {
       type: 'pomodoro-backup',
       version: 1,
       exportedAt: new Date().toISOString(),
-      settings: settings,
-      stats: stats
+      settings: settings, // может отсутствовать в копии — при импорте не трогаем
+      stats: stats,
+      presets: presets    // BUG-001: пресеты теперь входят в копию
     };
-    return this.store.saveFile(filename || 'pomodoro-backup.json', payload);
   }
 
   /**
-   * Импорт резервной копии из файла: чтение → проверка формата → сохранение.
-   * @returns {Promise<{settings, stats}>} применённые данные
+   * Применение payload резервной копии (без чтения файла — тестируемо).
+   * Старые копии без presets импортируются корректно (пресеты не трогаются).
+   * @returns {Promise<{settings, stats, presets}>} применённые данные
    */
-  async importBackup(file) {
-    const data = await this.store.readFile(file);
+  async applyBackup(data) {
     if (!data || data.type !== 'pomodoro-backup') {
       throw new DataError(
         DataErrorCodes.INVALID_FORMAT,
         'Файл не является резервной копией Pomodoro (нет пометки type: pomodoro-backup)'
       );
     }
-    const settings = data.settings ? validateSettings(data.settings) : await this.loadSettings(DEFAULTS);
-    const stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
-    await this.store.save('settings', settings);
-    await this.store.save('stats', stats);
-    return { settings: settings, stats: stats };
+    const result = { settings: null, stats: null, presets: null };
+
+    if (data.settings) {
+      result.settings = validateSettings(data.settings);
+      await this.store.save('settings', result.settings);
+    } else {
+      result.settings = await this.loadSettings(DEFAULTS);
+    }
+
+    if (data.stats && typeof data.stats === 'object' && !Array.isArray(data.stats)) {
+      result.stats = data.stats;
+      await this.store.save('stats', data.stats);
+    } else {
+      result.stats = await this.store.load('stats', {});
+    }
+
+    if (Array.isArray(data.presets)) {
+      result.presets = data.presets.filter((p) =>
+        p && typeof p === 'object' && typeof p.name === 'string' && typeof p.id === 'string'
+      );
+      await this.store.save('presets', result.presets);
+    } else {
+      result.presets = await this.loadPresets(); // старая копия — свои пресеты
+    }
+    return result;
+  }
+
+  /** Скачивание объединённой резервной копии. */
+  async exportBackup(filename) {
+    const payload = await this.buildBackup();
+    return this.store.saveFile(filename || 'pomodoro-backup.json', payload);
+  }
+
+  /** Импорт резервной копии из файла: чтение → проверка формата → применение. */
+  async importBackup(file) {
+    const data = await this.store.readFile(file);
+    return this.applyBackup(data);
   }
 
   /* ----- Диагностика ----- */

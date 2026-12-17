@@ -15,6 +15,7 @@ const files = [
   'src/core/validation.js',
   'src/core/stats.js',
   'src/core/pomodoroCore.js',
+  'src/core/presets.js',
   'src/data/jsonStore.js',
   'src/data/timerRepository.js'
 ];
@@ -25,10 +26,12 @@ const source = files
 const api = new Function(
   source +
     '\nreturn { validateSettings, StatsTracker, PomodoroCore, DEFAULTS, MODES, ' +
+    'validatePreset, createPreset, updatePreset, presetToSettings, formatPreset, PRESET_DEFAULTS, ' +
     'JsonStore, TimerRepository, DataError, DataErrorCodes, MemoryDriver };'
 )();
 const {
   validateSettings, StatsTracker, PomodoroCore,
+  validatePreset, createPreset, updatePreset, presetToSettings, formatPreset,
   JsonStore, TimerRepository, DataError, DataErrorCodes, MemoryDriver
 } = api;
 
@@ -249,6 +252,51 @@ check('clear() -> пустая статистика', Object.keys(st.toJSON()).l
     DataErrorCodes.NO_FILE,
     'importBackup без файла -> DataError(NO_FILE)'
   );
+
+  /* ---------- [8] Пресеты: модель и валидация (день 6) ---------- */
+  console.log('\n[8] Пресеты: валидация и модель');
+  const goodPreset = validatePreset({ name: '  Спринт  ', work: '15', short: '3', long: '10', cycles: '3' });
+  check('валидный пресет проходит', goodPreset.valid === true, JSON.stringify(goodPreset.errors));
+  check('числа и имя приведены (trim)', goodPreset.value.name === 'Спринт' &&
+    goodPreset.value.work === 15 && goodPreset.value.cycles === 3);
+
+  const badPreset = validatePreset({ name: '   ', work: '9999', short: 'x', long: '0', cycles: 'abc' });
+  check('пустое имя -> ошибка', !!badPreset.errors.name, badPreset.errors.name);
+  check('work 9999 -> ошибка диапазона', !!badPreset.errors.work, badPreset.errors.work);
+  check('short "x" -> ошибка числа', !!badPreset.errors.short, badPreset.errors.short);
+  check('long 0 -> ошибка диапазона', !!badPreset.errors.long, badPreset.errors.long);
+  check('cycles "abc" -> ошибка числа', !!badPreset.errors.cycles, badPreset.errors.cycles);
+  check('valid = false при ошибках', badPreset.valid === false);
+
+  const created = createPreset({ name: 'Классика', work: 25, short: 5, long: 15, cycles: 4 });
+  check('createPreset генерирует id', typeof created.id === 'string' && created.id.length > 0);
+  check('presetToSettings -> настройки таймера',
+    eq(presetToSettings(created), { work: 25, short: 5, long: 15, pomodorosBeforeLong: 4 }));
+  check('formatPreset: читаемая строка', formatPreset(created) === '25 / 5 / 15 · 4 помодора',
+    formatPreset(created));
+  let threwPreset = false;
+  try { createPreset({ name: '', work: 1, short: 1, long: 1, cycles: 1 }); } catch (e) { threwPreset = true; }
+  check('createPreset с невалидными данными -> исключение', threwPreset);
+
+  const updated = updatePreset(created, { name: 'Классика v2', work: 50, short: 10, long: 20, cycles: 2 });
+  check('updatePreset сохраняет id', updated.id === created.id);
+  check('updatePreset применяет новые значения', updated.work === 50 && updated.name === 'Классика v2');
+
+  /* ---------- [9] Репозиторий пресетов ---------- */
+  console.log('\n[9] Репозиторий пресетов (данные + ядро)');
+  await repo.savePresets([created]);
+  const presetsLoaded = await repo.loadPresets();
+  check('пресет сохранился и загрузился', presetsLoaded.length === 1 &&
+    presetsLoaded[0].name === 'Классика' && presetsLoaded[0].id === created.id);
+
+  driver.set('pomodoro:presets', '"не массив"');
+  const notArray = await repo.loadPresets();
+  check('повреждённые данные (не массив) -> []', Array.isArray(notArray) && notArray.length === 0);
+
+  await repo.savePresets([created, updated]);
+  const twoPresets = await repo.loadPresets();
+  check('список из двух пресетов', twoPresets.length === 2);
+  check('пресет валиден для ядра', eq(validateSettings(presetToSettings(twoPresets[1])).work, 50));
 
   /* ---------- Итог ---------- */
   console.log('\n========================================');

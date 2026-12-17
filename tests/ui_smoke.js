@@ -42,6 +42,7 @@ const scriptFiles = [
   'src/core/validation.js',
   'src/core/stats.js',
   'src/core/pomodoroCore.js',
+  'src/core/presets.js',
   'src/data/jsonStore.js',
   'src/data/timerRepository.js',
   'src/ui/app.js'
@@ -159,7 +160,83 @@ const toastText = () => ($('toast').hidden ? '' : $('toast').textContent);
   check('точек цикла стало 3', $('dots').children.length === 3, $('dots').children.length);
   check('статистика из файла: 5 сессий всего', $('totalSessions').textContent === '5', $('totalSessions').textContent);
 
-  console.log('\n[S9] Ошибки исполнения');
+  console.log('\n[S9] Навигация между экранами (день 6)');
+  doc.querySelector('[data-screen="presets"]').click();
+  check('экран «Режимы» открыт', !$('screen-presets').hidden && $('screen-timer').hidden);
+  check('вкладка «Режимы» активна', doc.querySelector('.tab.active').dataset.screen === 'presets');
+  check('пустое состояние показано', !$('presetsEmpty').hidden);
+  check('список пресетов пуст', $('presetsList').children.length === 0);
+  doc.querySelector('[data-screen="settings"]').click();
+  check('экран «Настройки» открыт', !$('screen-settings').hidden && $('screen-presets').hidden);
+  doc.querySelector('[data-screen="presets"]').click();
+
+  console.log('\n[S10] Форма пресета: валидация ввода');
+  $('addPresetBtn').click();
+  check('форма открыта', !$('presetModal').hidden);
+  check('заголовок «Новый режим»', $('presetModalTitle').textContent === 'Новый режим', $('presetModalTitle').textContent);
+  $('pName').value = '';
+  $('pWork').value = '9999';
+  $('pShort').value = '';
+  $('pLong').value = '0';
+  $('pCycles').value = '';
+  $('presetForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  check('пустое название -> ошибка', $('errName').textContent.indexOf('название') !== -1, $('errName').textContent);
+  check('work 9999 -> ошибка диапазона', $('errWork').textContent.indexOf('180') !== -1, $('errWork').textContent);
+  check('пустой короткий перерыв -> ошибка', $('errShort').textContent.length > 0, $('errShort').textContent);
+  check('long 0 -> ошибка диапазона', $('errLong').textContent.indexOf('60') !== -1, $('errLong').textContent);
+  check('пустые помодоры -> ошибка', $('errCycles').textContent.length > 0, $('errCycles').textContent);
+  check('форма не закрылась при ошибках', !$('presetModal').hidden);
+
+  console.log('\n[S11] Создание пресета');
+  $('pName').value = 'Спринт';
+  $('pWork').value = '15';
+  $('pShort').value = '3';
+  $('pLong').value = '10';
+  $('pCycles').value = '3';
+  $('presetForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(60);
+  check('форма закрылась', $('presetModal').hidden);
+  check('карточка в списке', $('presetsList').children.length === 1, $('presetsList').children.length);
+  check('имя пресета отображено', $('presetsList').textContent.indexOf('Спринт') !== -1);
+  check('интервалы отображены (15 / 3 / 10)', $('presetsList').textContent.indexOf('15 / 3 / 10') !== -1,
+    $('presetsList').textContent);
+  check('пустое состояние скрыто', $('presetsEmpty').hidden);
+  check('сообщение о создании', toastText().indexOf('создан') !== -1, toastText());
+
+  console.log('\n[S12] Применение пресета (связка UI с логикой)');
+  $('presetsList').querySelector('.apply').click();
+  check('экран вернулся на «Таймер»', !$('screen-timer').hidden && $('screen-presets').hidden);
+  check('настройка «Работа» = 15', $('setWork').value === '15', $('setWork').value);
+  check('настройка «Перерыв» = 3', $('setShort').value === '3', $('setShort').value);
+  check('помодоров 3 -> 3 точки', $('dots').children.length === 3, $('dots').children.length);
+  doc.querySelector('[data-mode="work"]').click();
+  check('таймер сброшен под новый режим (15:00)', $('time').textContent === '15:00', $('time').textContent);
+  check('сообщение о применении', toastText().indexOf('применён') !== -1, toastText());
+
+  console.log('\n[S13] Редактирование пресета');
+  doc.querySelector('[data-screen="presets"]').click();
+  $('presetsList').querySelectorAll('button')[1].click(); // ✏️
+  check('форма открыта для редактирования', !$('presetModal').hidden);
+  check('заголовок «Редактирование режима»',
+    $('presetModalTitle').textContent === 'Редактирование режима', $('presetModalTitle').textContent);
+  check('значения подставлены', $('pName').value === 'Спринт' && $('pWork').value === '15',
+    $('pName').value + '/' + $('pWork').value);
+  $('pName').value = 'Спринт вечерний';
+  $('presetForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(60);
+  check('имя обновлено, карточек по-прежнему 1',
+    $('presetsList').children.length === 1 &&
+    $('presetsList').textContent.indexOf('Спринт вечерний') !== -1);
+
+  console.log('\n[S14] Удаление пресета');
+  window.confirm = () => true; // в jsdom confirm не реализован — подменяем
+  $('presetsList').querySelector('.danger').click();
+  await sleep(60);
+  check('список пуст после удаления', $('presetsList').children.length === 0);
+  check('пустое состояние снова видно', !$('presetsEmpty').hidden);
+  check('сообщение об удалении', toastText().indexOf('удалён') !== -1, toastText());
+
+  console.log('\n[S15] Ошибки исполнения');
   check('ошибок JS на странице нет', pageErrors.length === 0, pageErrors.join(' | '));
 
   console.log('\n========================================');

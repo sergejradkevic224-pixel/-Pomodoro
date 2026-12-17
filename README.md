@@ -60,7 +60,9 @@ npm test          # ядро (38 проверок) + UI (20 проверок)
 
 ## Технологии
 
-HTML5, CSS3, JavaScript (ES6), Web Audio API, Notifications API, localStorage. Внешние зависимости отсутствуют — интернет для работы не нужен.
+HTML5, CSS3, JavaScript (ES6), Web Audio API, Notifications API, localStorage. Внешние зависимости для запуска нет — интернет для работы не нужен.
+
+Почему выбран именно HTML/CSS/JS — краткое обоснование: [docs/why-html.md](docs/why-html.md)
 
 ## Как это работает
 

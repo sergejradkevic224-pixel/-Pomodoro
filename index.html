@@ -311,6 +311,151 @@
       line-height: 1.6;
     }
 
+    /* ===== Вкладки: навигация между экранами ===== */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 14px;
+      margin-bottom: 24px;
+    }
+    .tab {
+      flex: 1;
+      padding: 11px 6px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .tab.active { background: var(--accent); color: #fff; }
+    .tab:hover:not(.active) { background: var(--card-2); color: var(--text); }
+    .screen[hidden] { display: none; }
+    .screen-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .screen-head h2 {
+      font-size: 18px;
+      margin: 0;
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    /* ===== Список пресетов (режимов) ===== */
+    .presets-list { display: flex; flex-direction: column; gap: 12px; }
+    .preset-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .preset-info b { display: block; font-size: 15px; margin-bottom: 4px; }
+    .preset-info span {
+      color: var(--muted);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .preset-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .preset-actions button {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .preset-actions button:hover { border-color: var(--muted); }
+    .preset-actions .apply { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .preset-actions .danger:hover { border-color: #e8503a; color: #ff7b6b; }
+
+    /* ===== Пустое состояние ===== */
+    .empty-state {
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      padding: 36px 20px;
+      text-align: center;
+    }
+    .empty-icon { font-size: 40px; margin-bottom: 8px; }
+    .empty-title { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
+    .empty-text {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    /* ===== Модальное окно: форма пресета ===== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 9, 14, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    .modal-overlay[hidden] { display: none; }
+    .modal-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      width: min(440px, 100%);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      margin: 0;
+    }
+    .modal-card h3 { font-size: 17px; margin-bottom: 16px; }
+    .modal-card .field { margin-bottom: 12px; }
+    .modal-card input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 15px;
+      font-family: inherit;
+    }
+    .modal-card input:focus { outline: none; border-color: var(--accent); }
+    .modal-card input.invalid { border-color: #e8503a; }
+    .field-error {
+      display: block;
+      color: #ff7b6b;
+      font-size: 12px;
+      min-height: 15px;
+      margin-top: 3px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
     @media (max-width: 400px) {
       .time { font-size: 48px; }
       .timer { width: 230px; height: 230px; }
@@ -324,6 +469,16 @@
       <h1>🍅 Pomodoro</h1>
       <p class="subtitle">Таймер продуктивности по технике Помодоро</p>
     </header>
+
+    <!-- Навигация между экранами -->
+    <nav class="tabs" aria-label="Экраны приложения">
+      <button type="button" class="tab active" data-screen="timer">⏱ Таймер</button>
+      <button type="button" class="tab" data-screen="presets">📋 Режимы</button>
+      <button type="button" class="tab" data-screen="settings">⚙️ Настройки</button>
+    </nav>
+
+    <!-- ЭКРАН 1: Таймер -->
+    <section id="screen-timer" class="screen" aria-label="Таймер">
 
     <!-- Переключатель режимов -->
     <nav class="modes" aria-label="Режим таймера">
@@ -365,8 +520,26 @@
       <button type="button" class="link-btn" id="clearStatsBtn">Сбросить статистику</button>
     </section>
 
-    <!-- Настройки -->
-    <details class="card">
+    </section><!-- /screen-timer -->
+
+    <!-- ЭКРАН 2: Режимы (пресеты интервалов) -->
+    <section id="screen-presets" class="screen" hidden aria-label="Режимы">
+      <div class="screen-head">
+        <h2>📋 Мои режимы</h2>
+        <button type="button" class="btn-small" id="addPresetBtn">＋ Новый режим</button>
+      </div>
+      <div id="presetsList" class="presets-list"></div>
+      <div id="presetsEmpty" class="empty-state" hidden>
+        <div class="empty-icon">🗒️</div>
+        <p class="empty-title">Пока нет своих режимов</p>
+        <p class="empty-text">Создайте пресет — например «Спринт 15/3» —<br>и переключайте таймер в один клик</p>
+        <button type="button" class="btn btn-primary" id="addPresetBtn2">Создать режим</button>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 3: Настройки -->
+    <section id="screen-settings" class="screen" hidden aria-label="Настройки">
+    <details class="card" open>
       <summary>⚙️ Настройки</summary>
       <div class="settings-grid">
         <div class="field">
@@ -401,11 +574,50 @@
         </div>
       </div>
     </details>
+    </section><!-- /screen-settings -->
 
     <footer>
       Учебная практика ПМ.01 · Тема 15 «Таймер Pomodoro»<br>
       Клавиши: <b>Space</b> — старт/пауза, <b>R</b> — сброс
     </footer>
+
+    <!-- Модальное окно: форма добавления/редактирования пресета -->
+    <div class="modal-overlay" id="presetModal" hidden>
+      <form class="modal-card" id="presetForm" novalidate>
+        <h3 id="presetModalTitle">Новый режим</h3>
+        <div class="field">
+          <label for="pName">Название</label>
+          <input type="text" id="pName" maxlength="40" placeholder="Например, Спринт" autocomplete="off">
+          <span class="field-error" id="errName"></span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="pWork">Работа, мин</label>
+            <input type="number" id="pWork" min="1" max="180">
+            <span class="field-error" id="errWork"></span>
+          </div>
+          <div class="field">
+            <label for="pShort">Короткий перерыв, мин</label>
+            <input type="number" id="pShort" min="1" max="60">
+            <span class="field-error" id="errShort"></span>
+          </div>
+          <div class="field">
+            <label for="pLong">Длинный перерыв, мин</label>
+            <input type="number" id="pLong" min="1" max="60">
+            <span class="field-error" id="errLong"></span>
+          </div>
+          <div class="field">
+            <label for="pCycles">Помодор до длинного перерыва</label>
+            <input type="number" id="pCycles" min="1" max="10">
+            <span class="field-error" id="errCycles"></span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="presetCancelBtn">Отмена</button>
+          <button type="submit" class="btn btn-primary">Сохранить</button>
+        </div>
+      </form>
+    </div>
 
     <!-- Всплывающие сообщения об ошибках данных -->
     <div class="toast" id="toast" hidden role="status"></div>
@@ -414,6 +626,7 @@
   <script src="src/core/validation.js"></script>
   <script src="src/core/stats.js"></script>
   <script src="src/core/pomodoroCore.js"></script>
+  <script src="src/core/presets.js"></script>
   <script src="src/data/jsonStore.js"></script>
   <script src="src/data/timerRepository.js"></script>
   <script src="src/ui/app.js"></script>

@@ -14,6 +14,8 @@
   /* ---------- Состояние (создаётся в init после загрузки) ---------- */
   let core = null;
   let stats = null;
+  let presets = [];          // пользовательские пресеты (режимы)
+  let editingPresetId = null; // id редактируемого пресета (null — создание)
   let timerId = null;
 
   /* ---------- DOM ---------- */
@@ -41,7 +43,29 @@
     exportBtn: document.getElementById('exportBtn'),
     importBtn: document.getElementById('importBtn'),
     importFile: document.getElementById('importFile'),
-    toast: document.getElementById('toast')
+    toast: document.getElementById('toast'),
+    tabs: document.querySelector('.tabs'),
+    screenTimer: document.getElementById('screen-timer'),
+    screenPresets: document.getElementById('screen-presets'),
+    screenSettings: document.getElementById('screen-settings'),
+    presetsList: document.getElementById('presetsList'),
+    presetsEmpty: document.getElementById('presetsEmpty'),
+    addPresetBtn: document.getElementById('addPresetBtn'),
+    addPresetBtn2: document.getElementById('addPresetBtn2'),
+    presetModal: document.getElementById('presetModal'),
+    presetForm: document.getElementById('presetForm'),
+    presetModalTitle: document.getElementById('presetModalTitle'),
+    presetCancelBtn: document.getElementById('presetCancelBtn'),
+    pName: document.getElementById('pName'),
+    pWork: document.getElementById('pWork'),
+    pShort: document.getElementById('pShort'),
+    pLong: document.getElementById('pLong'),
+    pCycles: document.getElementById('pCycles'),
+    errName: document.getElementById('errName'),
+    errWork: document.getElementById('errWork'),
+    errShort: document.getElementById('errShort'),
+    errLong: document.getElementById('errLong'),
+    errCycles: document.getElementById('errCycles')
   };
 
   const RING_RADIUS = 115;
@@ -253,6 +277,171 @@
     render();
   }
 
+  /* ---------- Навигация между экранами ---------- */
+  function showScreen(name) {
+    el.screenTimer.hidden = name !== 'timer';
+    el.screenPresets.hidden = name !== 'presets';
+    el.screenSettings.hidden = name !== 'settings';
+    document.querySelectorAll('.tab').forEach((tab) => {
+      tab.classList.toggle('active', tab.dataset.screen === name);
+    });
+    if (name === 'presets') renderPresets();
+  }
+
+  /* ---------- Экран «Режимы»: список, форма, валидация ---------- */
+
+  /** Отрисовка списка пресетов и пустого состояния. */
+  function renderPresets() {
+    el.presetsList.innerHTML = '';
+    const isEmpty = presets.length === 0;
+    el.presetsEmpty.hidden = !isEmpty;
+    el.presetsList.hidden = isEmpty;
+
+    presets.forEach((preset) => {
+      const card = document.createElement('div');
+      card.className = 'preset-card';
+      card.dataset.id = preset.id;
+
+      const info = document.createElement('div');
+      info.className = 'preset-info';
+      const title = document.createElement('b');
+      title.textContent = preset.name;
+      const desc = document.createElement('span');
+      desc.textContent = formatPreset(preset);
+      info.appendChild(title);
+      info.appendChild(desc);
+
+      const actions = document.createElement('div');
+      actions.className = 'preset-actions';
+
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'apply';
+      applyBtn.textContent = 'Применить';
+      applyBtn.addEventListener('click', () => applyPreset(preset));
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.textContent = '✏️';
+      editBtn.title = 'Редактировать';
+      editBtn.addEventListener('click', () => openPresetModal(preset));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'danger';
+      delBtn.textContent = '🗑';
+      delBtn.title = 'Удалить';
+      delBtn.addEventListener('click', () => deletePreset(preset));
+
+      actions.appendChild(applyBtn);
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      card.appendChild(info);
+      card.appendChild(actions);
+      el.presetsList.appendChild(card);
+    });
+  }
+
+  /** Применение пресета → настройки ядра (связка UI с логикой и данными). */
+  function applyPreset(preset) {
+    core.updateSettings(presetToSettings(preset));
+    saveSettings();
+    fillSettingsForm();
+    render();
+    showScreen('timer');
+    toast('✅ Режим «' + preset.name + '» применён');
+  }
+
+  /** Удаление пресета с подтверждением. */
+  function deletePreset(preset) {
+    if (!confirm('Удалить режим «' + preset.name + '»?')) return;
+    presets = presets.filter((p) => p.id !== preset.id);
+    repo.savePresets(presets).catch(showError);
+    renderPresets();
+    toast('Режим «' + preset.name + '» удалён');
+  }
+
+  /* ----- Форма пресета: валидация ввода ----- */
+  const PRESET_FIELDS = [
+    { input: 'pName', error: 'errName', name: 'name' },
+    { input: 'pWork', error: 'errWork', name: 'work' },
+    { input: 'pShort', error: 'errShort', name: 'short' },
+    { input: 'pLong', error: 'errLong', name: 'long' },
+    { input: 'pCycles', error: 'errCycles', name: 'cycles' }
+  ];
+
+  function clearPresetErrors() {
+    PRESET_FIELDS.forEach((f) => {
+      el[f.error].textContent = '';
+      el[f.input].classList.remove('invalid');
+    });
+  }
+
+  function showPresetErrors(errors) {
+    clearPresetErrors();
+    PRESET_FIELDS.forEach((f) => {
+      if (errors[f.name]) {
+        el[f.error].textContent = errors[f.name];
+        el[f.input].classList.add('invalid');
+      }
+    });
+  }
+
+  function openPresetModal(preset) {
+    editingPresetId = preset ? preset.id : null;
+    el.presetModalTitle.textContent = preset ? 'Редактирование режима' : 'Новый режим';
+    el.pName.value = preset ? preset.name : '';
+    el.pWork.value = preset ? preset.work : 25;
+    el.pShort.value = preset ? preset.short : 5;
+    el.pLong.value = preset ? preset.long : 15;
+    el.pCycles.value = preset ? preset.cycles : 4;
+    clearPresetErrors();
+    el.presetModal.hidden = false;
+    el.pName.focus();
+  }
+
+  function closePresetModal() {
+    el.presetModal.hidden = true;
+    editingPresetId = null;
+  }
+
+  function submitPresetForm(e) {
+    e.preventDefault();
+    const raw = {
+      name: el.pName.value,
+      work: el.pWork.value,
+      short: el.pShort.value,
+      long: el.pLong.value,
+      cycles: el.pCycles.value
+    };
+
+    const result = validatePreset(raw);
+    if (!result.valid) {
+      showPresetErrors(result.errors); // ошибки под каждым полем
+      return;
+    }
+
+    try {
+      if (editingPresetId) {
+        const existing = presets.find((p) => p.id === editingPresetId);
+        const updated = updatePreset(existing, raw);
+        presets = presets.map((p) => (p.id === editingPresetId ? updated : p));
+        toast('✅ Режим «' + updated.name + '» обновлён');
+      } else {
+        const created = createPreset(raw);
+        presets = presets.concat([created]);
+        toast('✅ Режим «' + created.name + '» создан');
+      }
+    } catch (err) {
+      showError(err);
+      return;
+    }
+
+    repo.savePresets(presets).catch(showError);
+    closePresetModal();
+    renderPresets();
+  }
+
   /* ---------- Импорт / экспорт данных ---------- */
   function bindDataButtons() {
     el.exportBtn.addEventListener('click', async () => {
@@ -321,6 +510,32 @@
 
     bindDataButtons();
 
+    /* Навигация между экранами */
+    el.tabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      showScreen(tab.dataset.screen);
+    });
+
+    /* Пресеты: открытие формы, отправка, закрытие */
+    el.addPresetBtn.addEventListener('click', () => openPresetModal(null));
+    el.addPresetBtn2.addEventListener('click', () => openPresetModal(null));
+    el.presetCancelBtn.addEventListener('click', closePresetModal);
+    el.presetForm.addEventListener('submit', submitPresetForm);
+    el.presetModal.addEventListener('click', (e) => {
+      if (e.target === el.presetModal) closePresetModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !el.presetModal.hidden) closePresetModal();
+    });
+    /* Очистка ошибки поля, как только пользователь начал исправлять */
+    PRESET_FIELDS.forEach((f) => {
+      el[f.input].addEventListener('input', () => {
+        el[f.error].textContent = '';
+        el[f.input].classList.remove('invalid');
+      });
+    });
+
     document.addEventListener('keydown', (e) => {
       if (e.target.matches('input, textarea, select')) return;
       if (e.code === 'Space') {
@@ -348,8 +563,15 @@
       core = new PomodoroCore(DEFAULTS);
       stats = new StatsTracker({});
     }
+    try {
+      presets = await repo.loadPresets();
+    } catch (e) {
+      showError(e);
+      presets = [];
+    }
     fillSettingsForm();
     render();
+    renderPresets();
     bindEvents();
   }
 

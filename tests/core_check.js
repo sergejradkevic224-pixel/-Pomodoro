@@ -298,6 +298,49 @@ check('clear() -> пустая статистика', Object.keys(st.toJSON()).l
   check('список из двух пресетов', twoPresets.length === 2);
   check('пресет валиден для ядра', eq(validateSettings(presetToSettings(twoPresets[1])).work, 50));
 
+  /* ---------- [10] Резервная копия: пресеты в копии (фикс BUG-001) ---------- */
+  console.log('\n[10] Резервная копия: buildBackup / applyBackup (день 7)');
+  await repo.saveSettings({ work: 30, short: 8, long: 20, pomodorosBeforeLong: 3 });
+  const payload = await repo.buildBackup();
+  check('payload имеет тип pomodoro-backup', payload.type === 'pomodoro-backup');
+  check('payload содержит настройки, статистику и пресеты',
+    payload.settings && payload.settings.work === 30 &&
+    payload.stats !== null &&
+    Array.isArray(payload.presets) && payload.presets.length === 2,
+    JSON.stringify(Object.keys(payload)));
+
+  // «Перенос» на чистое хранилище
+  const repo2 = new TimerRepository(new JsonStore({ namespace: 'pomodoro', driver: new MemoryDriver() }));
+  const applied = await repo2.applyBackup(payload);
+  check('после применения пресеты восстановлены', applied.presets.length === 2);
+  const presetsBack = await repo2.loadPresets();
+  check('пресеты читаются из нового хранилища',
+    presetsBack.some((p) => p.name === 'Классика v2'), JSON.stringify(presetsBack.map((p) => p.name)));
+  check('настройки и статистика перенесены',
+    (await repo2.loadSettings(api.DEFAULTS)).work === 30 && (await repo2.loadStats()).getTotals().sessions === 4);
+
+  // Обратная совместимость: старая копия без presets
+  await repo2.savePresets([{ id: 'keep1', name: 'Оставшийся', work: 10, short: 5, long: 10, cycles: 2 }]);
+  const appliedOld = await repo2.applyBackup({ type: 'pomodoro-backup', version: 1, settings: { work: 33 }, stats: {} });
+  check('старая копия без presets не трогает пресеты',
+    appliedOld.presets.length === 1 && appliedOld.presets[0].name === 'Оставшийся');
+  check('настройки старой копии применены', appliedOld.settings.work === 33);
+
+  try {
+    await repo2.applyBackup({ type: 'wrong' });
+    check('чужой тип payload -> INVALID_FORMAT', false, 'ошибка не выброшена');
+  } catch (e) {
+    check('чужой тип payload -> INVALID_FORMAT', e.code === DataErrorCodes.INVALID_FORMAT, e.code);
+  }
+
+  const emptyRepo = new TimerRepository(new JsonStore({ namespace: 'empty', driver: new MemoryDriver() }));
+  try {
+    await emptyRepo.buildBackup();
+    check('пустое хранилище -> EMPTY_DATA', false, 'ошибка не выброшена');
+  } catch (e) {
+    check('пустое хранилище -> EMPTY_DATA', e.code === DataErrorCodes.EMPTY_DATA, e.code);
+  }
+
   /* ---------- Итог ---------- */
   console.log('\n========================================');
   console.log('Итог: ' + passed + ' PASS, ' + failed + ' FAIL');

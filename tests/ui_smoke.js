@@ -174,6 +174,13 @@ const toastText = () => ($('toast').hidden ? '' : $('toast').textContent);
   $('addPresetBtn').click();
   check('форма открыта', !$('presetModal').hidden);
   check('заголовок «Новый режим»', $('presetModalTitle').textContent === 'Новый режим', $('presetModalTitle').textContent);
+
+  // BUG-002: горячие клавиши таймера должны быть заблокированы при открытой форме
+  doc.body.dispatchEvent(new window.KeyboardEvent('keydown',
+    { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+  check('Space при открытой форме не запускает таймер (фикс BUG-002)',
+    $('startPauseBtn').textContent === 'Старт', $('startPauseBtn').textContent);
+
   $('pName').value = '';
   $('pWork').value = '9999';
   $('pShort').value = '';
@@ -235,6 +242,27 @@ const toastText = () => ($('toast').hidden ? '' : $('toast').textContent);
   check('список пуст после удаления', $('presetsList').children.length === 0);
   check('пустое состояние снова видно', !$('presetsEmpty').hidden);
   check('сообщение об удалении', toastText().indexOf('удалён') !== -1, toastText());
+
+  console.log('\n[S14b] Импорт копии с пресетами (фикс BUG-001)');
+  const backupWithPresets = {
+    type: 'pomodoro-backup',
+    version: 1,
+    settings: { work: 30, short: 6, long: 18, pomodorosBeforeLong: 3 },
+    stats: {},
+    presets: [{ id: 'imp1', name: 'Импортированный', work: 30, short: 6, long: 18, cycles: 3 }]
+  };
+  const backupFile = new window.File([JSON.stringify(backupWithPresets)], 'backup.json',
+    { type: 'application/json' });
+  Object.defineProperty($('importFile'), 'files', { value: [backupFile], configurable: true });
+  $('importFile').dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(250);
+  check('пресеты из копии восстановлены',
+    $('presetsList').children.length === 1 &&
+    $('presetsList').textContent.indexOf('Импортированный') !== -1,
+    $('presetsList').textContent);
+  check('пустое состояние скрыто', $('presetsEmpty').hidden);
+  check('настройки из копии применены (30 мин)', $('setWork').value === '30', $('setWork').value);
+  check('сообщение об импорте', toastText().indexOf('импортированы') !== -1, toastText());
 
   console.log('\n[S15] Ошибки исполнения');
   check('ошибок JS на странице нет', pageErrors.length === 0, pageErrors.join(' | '));

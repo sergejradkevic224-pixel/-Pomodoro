@@ -9,6 +9,7 @@
   "author": "Сергей",
   "license": "ISC",
   "devDependencies": {
-    "jsdom": "^29.1.1"
+    "jsdom": "^29.1.1",
+    "playwright": "^1.66.0"
   }
 }

@@ -555,6 +555,15 @@
     });
   }
 
+  /* ---------- Диагностика запуска (см. index.html, окно «не удалось запустить») ---------- */
+  function noteBootError(e) {
+    try {
+      const msg = e && e.message ? e.message : String(e);
+      if (window.__pomodoroBoot) window.__pomodoroBoot.errors.push(msg);
+      console.error('[Pomodoro boot]', msg);
+    } catch (ignore) { /* диагностика не должна ломать запуск */ }
+  }
+
   /* ---------- Инициализация: загрузка данных → ядро → UI ---------- */
   async function init() {
     try {
@@ -573,11 +582,18 @@
       showError(e);
       presets = [];
     }
-    fillSettingsForm();
-    render();
-    renderPresets();
-    bindEvents();
+    try {
+      fillSettingsForm();
+      render();
+      renderPresets();
+      bindEvents();
+      window.__pomodoroBooted = true;   // приложение готово — баннер не показывается
+    } catch (e) {
+      // Сбой на этапе интерфейса: показываем причину пользователю
+      noteBootError(e);
+      showError(e);
+    }
   }
 
-  init().catch(showError);
+  init().catch((e) => { noteBootError(e); showError(e); });
 })();

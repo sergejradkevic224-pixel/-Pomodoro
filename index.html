@@ -5,6 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Таймер Pomodoro — интервалы работы и перерывов, уведомления, статистика и настройки">
   <title>Pomodoro — таймер</title>
+  <script>
+    /* Самодиагностика запуска: собираем ошибки загрузки/выполнения скриптов.
+       Если приложение не поднялось — в конце <body> показывается понятное
+       сообщение вместо «молчащих» неработающих кнопок. */
+    window.__pomodoroBoot = { errors: [] };
+    window.addEventListener('error', function (e) {
+      var b = window.__pomodoroBoot;
+      if (!b) return;
+      var t = e.target;
+      if (t && t !== window && t.tagName) {
+        if (t.tagName === 'SCRIPT') {
+          b.errors.push('Не загрузился скрипт: ' + (t.getAttribute('src') || t.src || '?'));
+        }
+        return; // прочие ресурсы (иконки и т.п.) не критичны
+      }
+      b.errors.push(e.message || 'неизвестная ошибка');
+    }, true);
+  </script>
   <style>
     /* ===== Переменные оформления (акцент меняется под режим) ===== */
     :root {
@@ -630,5 +648,37 @@
   <script src="src/data/jsonStore.js"></script>
   <script src="src/data/timerRepository.js"></script>
   <script src="src/ui/app.js"></script>
+  <script>
+    /* Контроль запуска: если через 2 секунды приложение не поднялось —
+       выводим экран с причинами и подсказками (см. скрипт в <head>). */
+    setTimeout(function () {
+      if (window.__pomodoroBooted) return;
+      var errs = (window.__pomodoroBoot && window.__pomodoroBoot.errors) || [];
+      var uniq = errs.filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+      var esc = function (s) {
+        return String(s).replace(/[<>&]/g, function (c) {
+          return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c];
+        });
+      };
+      var items = uniq.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('');
+      var box = document.createElement('div');
+      box.id = 'bootErrorScreen';
+      box.setAttribute('style',
+        'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;' +
+        'background:rgba(8,9,14,.93);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding:20px');
+      box.innerHTML =
+        '<div style="max-width:660px;background:#181a24;border:2px solid #e8503a;border-radius:14px;padding:22px 26px;color:#eef0f6;line-height:1.55">' +
+        '<div style="font-size:20px;font-weight:700;margin-bottom:10px">⚠ Не удалось запустить «Таймер Pomodoro»</div>' +
+        '<div style="margin-bottom:10px">Приложение не инициализировалось, поэтому кнопки не отвечают и счётчик стоит.</div>' +
+        (items ? '<div style="font-size:14px;color:#ffb4a8">Найденные ошибки:<ul style="margin:6px 0 10px 18px">' + items + '</ul></div>' : '') +
+        '<div style="font-size:14px;color:#c2c6d9">Что сделать:<br>' +
+        '1) Открывайте <b>index.html из полной папки проекта</b>: рядом обязана лежать папка <b>src</b>. ' +
+        'Если файл качался отдельно — скачайте репозиторий целиком (ZIP) и распакуйте.<br>' +
+        '2) Обновите страницу принудительно: <b>Ctrl + F5</b> (Mac: Cmd + Shift + R).<br>' +
+        '3) Если причина непонятна — нажмите <b>F12</b>, вкладка «Консоль», пришлите текст ошибки.</div>' +
+        '</div>';
+      if (document.body) document.body.appendChild(box);
+    }, 2000);
+  </script>
 </body>
 </html>

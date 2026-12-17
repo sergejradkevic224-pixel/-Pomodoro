@@ -52,6 +52,24 @@ class TimerRepository {
     return this.store.search('stats', predicate);
   }
 
+  /* ----- Пресеты (режимы интервалов) ----- */
+
+  /** Загрузка списка пресетов; повреждённые данные отбрасываются. */
+  async loadPresets() {
+    const raw = await this.store.load('presets', []);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((p) =>
+      p && typeof p === 'object' &&
+      typeof p.name === 'string' &&
+      typeof p.id === 'string'
+    );
+  }
+
+  /** Сохранение списка пресетов. */
+  async savePresets(list) {
+    return this.store.save('presets', Array.isArray(list) ? list : []);
+  }
+
   /* ----- Файлы: резервная копия (экспорт/импорт) ----- */
 
   /** Скачивание объединённой резервной копии (настройки + статистика). */

@@ -1,10 +1,10 @@
 'use strict';
 
 /* ==========================================================
-   Ручная проверка ядра таймера (консольный запуск)
+   Ручная проверка ядра и слоя данных (консольный запуск)
    Запуск:  node tests/core_check.js
-   Скрипт загружает модули src/core и src/data как обычные
-   скрипты (без DOM) и прогоняет ключевые сценарии ядра.
+   Загружает модули src/core и src/data как обычные скрипты
+   (без DOM) и прогоняет ключевые сценарии.
    ========================================================== */
 
 const fs = require('fs');
@@ -15,18 +15,22 @@ const files = [
   'src/core/validation.js',
   'src/core/stats.js',
   'src/core/pomodoroCore.js',
-  'src/data/storage.js'
+  'src/data/jsonStore.js',
+  'src/data/timerRepository.js'
 ];
 
-/* Загрузка модулей: склейка источников + возврат публичных имён */
 const source = files
   .map((f) => fs.readFileSync(path.join(root, f), 'utf8'))
   .join('\n');
 const api = new Function(
   source +
-    '\nreturn { validateSettings, StatsTracker, PomodoroCore, PersistentStorage, MODES, DEFAULTS };'
+    '\nreturn { validateSettings, StatsTracker, PomodoroCore, DEFAULTS, MODES, ' +
+    'JsonStore, TimerRepository, DataError, DataErrorCodes, MemoryDriver };'
 )();
-const { validateSettings, StatsTracker, PomodoroCore, PersistentStorage } = api;
+const {
+  validateSettings, StatsTracker, PomodoroCore,
+  JsonStore, TimerRepository, DataError, DataErrorCodes, MemoryDriver
+} = api;
 
 /* Мини-фреймворк проверок */
 let passed = 0;
@@ -45,6 +49,14 @@ function check(name, cond, extra) {
 }
 function eq(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+async function expectError(fn, code, name) {
+  try {
+    await fn();
+    check(name, false, 'ошибка не выброшена');
+  } catch (e) {
+    check(name, e instanceof DataError && e.code === code, 'получен ' + (e && e.code) + ': ' + (e && e.message));
+  }
 }
 
 /* ---------- [1] Валидация настроек ---------- */
@@ -108,7 +120,6 @@ console.log('\n[4] Полный цикл: 4 помодора -> длинный �
 const c3 = new PomodoroCore({ work: 1, short: 1, long: 2, pomodorosBeforeLong: 4 });
 let now = 0;
 const nextModes = [];
-// Полный цикл: 4 раза «работа -> перерыв» (после 4-й работы — длинный перерыв)
 for (let i = 0; i < 4; i++) {
   c3.start(now);
   now += c3.durationMs('work') + 1;
@@ -117,7 +128,7 @@ for (let i = 0; i < 4; i++) {
   if (i < 3) {
     c3.start(now);
     now += c3.durationMs('short') + 1;
-    c3.tick(now); // короткий перерыв -> снова работа
+    c3.tick(now);
   }
 }
 check('после 1-3 помодор -> short', nextModes[0] === 'short' && nextModes[1] === 'short' && nextModes[2] === 'short', JSON.stringify(nextModes));
@@ -143,37 +154,111 @@ check('todayKey формата ГГГГ-ММ-ДД', /^\d{4}-\d{2}-\d{2}$/.test(k
 st.clear();
 check('clear() -> пустая статистика', Object.keys(st.toJSON()).length === 0);
 
-/* ---------- [6] Хранилище (в Node нет localStorage -> память) ---------- */
-console.log('\n[6] Хранилище данных (запасной вариант в памяти)');
-const store = new PersistentStorage('test');
-check('get неизвестного ключа -> fallback', store.get('nothing', 'def') === 'def');
-store.set('k', { a: 1 });
-check('set/get: объект', eq(store.get('k'), { a: 1 }));
-store.set('k2', [1, 2, 3]);
-check('set/get: массив', eq(store.get('k2'), [1, 2, 3]));
+/* ---------- [6–7] Асинхронный слой данных и репозиторий ---------- */
+(async function main() {
+  /* ---------- [6] JsonStore: save/load/search/delete, файлы, ошибки ---------- */
+  console.log('\n[6] Слой данных JsonStore (save / load / search / delete)');
+  const driver = new MemoryDriver(); // общий «диск» для симуляции перезапуска
+  const store = new JsonStore({ namespace: 'pomodoro', driver: driver });
 
-/* ---------- [7] Интеграция: ядро + статистика + хранилище ---------- */
-console.log('\n[7] Интеграция (как в приложении): ядро + статистика + хранилище');
-const storage = new PersistentStorage('pomodoro');
-const settings = validateSettings(storage.get('settings', { work: 1 }));
-const stats = new StatsTracker(storage.get('stats', {}));
-const coreInt = new PomodoroCore(settings);
-coreInt.start(0);
-const evInt = coreInt.tick(coreInt.durationMs('work') + 1);
-if (evInt.completedInterval.sessionAdded) {
-  stats.addSession(evInt.completedInterval.focusMinutes);
-}
-storage.set('stats', stats.toJSON());
-const restored = new StatsTracker(storage.get('stats', {}));
-check('сессия сохранена и восстановлена из хранилища',
-  restored.getDay().sessions === 1 && restored.getDay().focusMinutes === 1,
-  JSON.stringify(restored.getDay()));
+  await store.save('settings', { work: 40, short: 7 });
+  const loaded = await store.load('settings', null);
+  check('save -> load: данные не изменились', eq(loaded, { work: 40, short: 7 }));
 
-/* ---------- Итог ---------- */
-console.log('\n========================================');
-console.log('Итог: ' + passed + ' PASS, ' + failed + ' FAIL');
-if (failed > 0) {
-  console.log('Проваленные проверки:\n  - ' + failures.join('\n  - '));
+  await store.save('stats', {
+    '2026-12-17': { sessions: 2, focusMinutes: 50 },
+    '2026-12-16': { sessions: 1, focusMinutes: 15 }
+  });
+  const found = await store.search('stats', (value) => value.sessions >= 2);
+  check('search: найден день с 2+ сессиями', found.length === 1 && found[0].key === '2026-12-17', JSON.stringify(found));
+
+  // «Перезапуск»: новый экземпляр хранилища на том же диске
+  const store2 = new JsonStore({ namespace: 'pomodoro', driver: driver });
+  const afterRestart = await store2.load('stats', null);
+  check('сохранение -> перезапуск -> загрузка', eq(afterRestart, {
+    '2026-12-17': { sessions: 2, focusMinutes: 50 },
+    '2026-12-16': { sessions: 1, focusMinutes: 15 }
+  }));
+
+  const missing = await store2.load('nope', 'дефолт');
+  check('нет ключа -> fallback (не ошибка)', missing === 'дефолт');
+
+  const emptySearch = await store.search('absent', () => true);
+  check('пустая коллекция -> пустой массив поиска', Array.isArray(emptySearch) && emptySearch.length === 0);
+
+  await store.delete('settings');
+  check('delete -> ключ исчез', (await store.load('settings', null)) === null);
+
+  // Неверный формат: кладём «битый» JSON напрямую в драйвер
+  driver.set('pomodoro:broken', '{"work": 25,,');
+  await expectError(() => store.load('broken', null), DataErrorCodes.INVALID_FORMAT,
+    'битый JSON -> DataError(INVALID_FORMAT)');
+
+  // Неверный формат данных для поиска (не объект)
+  driver.set('pomodoro:notobj', '[1,2,3]');
+  await expectError(() => store.search('notobj', () => true), DataErrorCodes.INVALID_FORMAT,
+    'коллекция-массив -> DataError(INVALID_FORMAT)');
+
+  // Таймаут: задержка носителя больше таймаута
+  const slowStore = new JsonStore({ namespace: 'slow', driver: driver, timeoutMs: 10, latencyMs: 80 });
+  await expectError(() => slowStore.save('k', { a: 1 }), DataErrorCodes.TIMEOUT,
+    'медленное хранилище -> DataError(TIMEOUT)');
+
+  // Файлы: в Node нет DOM -> ENV_UNSUPPORTED; нет файла -> NO_FILE
+  await expectError(() => store.saveFile('x.json', { a: 1 }), DataErrorCodes.ENV_UNSUPPORTED,
+    'экспорт без браузера -> DataError(ENV_UNSUPPORTED)');
+  await expectError(() => store.readFile(null), DataErrorCodes.NO_FILE,
+    'импорт без файла -> DataError(NO_FILE)');
+
+  check('lastError фиксируется для диагностики', store.lastError !== null);
+  await store.save('clean', 1);
+  check('после успеха lastError сбрасывается', store.lastError === null);
+
+  /* ---------- [7] Репозиторий: интеграция ядра со слоем данных ---------- */
+  console.log('\n[7] Репозиторий: ядро + слой данных');
+  const repo = new TimerRepository(new JsonStore({ namespace: 'pomodoro', driver: driver }));
+
+  const settings = await repo.loadSettings(api.DEFAULTS);
+  check('loadSettings: настройки валидны', validateSettings(settings).work === settings.work);
+
+  const statsFromRepo = await repo.loadStats();
+  check('loadStats -> объект StatsTracker', statsFromRepo instanceof StatsTracker);
+  check('статистика восстановлена из хранилища',
+    statsFromRepo.getDay('2026-12-17').sessions === 2 &&
+    statsFromRepo.getDay('2026-12-17').focusMinutes === 50);
+
+  // Ядро работает с новым слоем: сессия ядра сохраняется через репозиторий
+  const coreInt = new PomodoroCore(settings);
+  coreInt.start(0);
+  const evInt = coreInt.tick(coreInt.durationMs('work') + 1);
+  if (evInt.completedInterval.sessionAdded) {
+    statsFromRepo.addSession(evInt.completedInterval.focusMinutes);
+    await repo.saveStats(statsFromRepo);
+  }
+  const stats2 = await repo.loadStats();
+  check('сессия ядра сохранена и пережила перезапуск',
+    stats2.getTotals().sessions === 4 && stats2.getTotals().focusMinutes === 90,
+    JSON.stringify(stats2.getTotals()));
+
+  const days = await repo.searchDays((day) => day.sessions > 0);
+  check('searchDays: два дня с сессиями', days.length === 2, days.length);
+
+  // Импорт: валидация формата резервной копии
+  await expectError(
+    () => repo.importBackup(null),
+    DataErrorCodes.NO_FILE,
+    'importBackup без файла -> DataError(NO_FILE)'
+  );
+
+  /* ---------- Итог ---------- */
+  console.log('\n========================================');
+  console.log('Итог: ' + passed + ' PASS, ' + failed + ' FAIL');
+  if (failed > 0) {
+    console.log('Проваленные проверки:\n  - ' + failures.join('\n  - '));
+    process.exit(1);
+  }
+  console.log('Все проверки ядра и слоя данных пройдены.');
+})().catch((e) => {
+  console.error('FATAL:', e);
   process.exit(1);
-}
-console.log('Все проверки ядра пройдены.');
+});

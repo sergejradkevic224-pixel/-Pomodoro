@@ -1,0 +1,14 @@
+{
+  "name": "pomodoro-timer",
+  "version": "1.0.0",
+  "description": "Таймер Pomodoro — учебный проект ПМ.01, тема 15. Веб-приложение: интервалы работы и перерывов, статистика, настройки.",
+  "scripts": {
+    "test": "node tests/core_check.js && node tests/ui_smoke.js",
+    "start": "python3 -m http.server 8000"
+  },
+  "author": "Сергей",
+  "license": "ISC",
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
+}

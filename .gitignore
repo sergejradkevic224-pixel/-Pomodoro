@@ -19,6 +19,10 @@ __pycache__/
 *.pyc
 .venv/
 
+# Node.js
+node_modules/
+npm-debug.log*
+
 # Секреты и переменные окружения
 .env
 .env.*

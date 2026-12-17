@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" font-family="Arial, sans-serif">
+  <rect width="1000" height="760" fill="#fafafa"/>
+  <text x="40" y="42" font-size="22" font-weight="bold" fill="#333">Wireframe 1. Главный экран — Таймер</text>
+
+  <!-- окно приложения -->
+  <rect x="250" y="70" width="500" height="660" rx="14" fill="#fff" stroke="#888" stroke-width="2"/>
+  <text x="500" y="112" text-anchor="middle" font-size="18" font-weight="bold" fill="#333">🍅 Pomodoro</text>
+  <text x="500" y="134" text-anchor="middle" font-size="11" fill="#999">Таймер продуктивности</text>
+
+  <!-- вкладки -->
+  <rect x="275" y="152" width="450" height="42" rx="8" fill="#eee" stroke="#999"/>
+  <rect x="279" y="156" width="146" height="34" rx="6" fill="#666"/>
+  <text x="352" y="178" text-anchor="middle" font-size="13" fill="#fff">⏱ Таймер</text>
+  <text x="500" y="178" text-anchor="middle" font-size="13" fill="#555">📋 Режимы</text>
+  <text x="648" y="178" text-anchor="middle" font-size="13" fill="#555">⚙️ Настройки</text>
+
+  <!-- режимы -->
+  <rect x="275" y="212" width="450" height="40" rx="8" fill="#eee" stroke="#999"/>
+  <rect x="279" y="216" width="146" height="32" rx="6" fill="#999"/>
+  <text x="352" y="237" text-anchor="middle" font-size="12" fill="#fff">Работа</text>
+  <text x="500" y="237" text-anchor="middle" font-size="12" fill="#555">Перерыв</text>
+  <text x="648" y="237" text-anchor="middle" font-size="12" fill="#555">Длинный</text>
+
+  <!-- круговой индикатор -->
+  <circle cx="500" cy="390" r="105" fill="none" stroke="#ddd" stroke-width="14"/>
+  <path d="M 500 285 A 105 105 0 1 1 402 452" fill="none" stroke="#888" stroke-width="14" stroke-linecap="round"/>
+  <text x="500" y="398" text-anchor="middle" font-size="42" font-weight="bold" fill="#333">25:00</text>
+  <text x="500" y="426" text-anchor="middle" font-size="12" fill="#999">РАБОТА</text>
+
+  <!-- кнопки -->
+  <rect x="330" y="525" width="150" height="48" rx="10" fill="#666"/>
+  <text x="405" y="555" text-anchor="middle" font-size="15" font-weight="bold" fill="#fff">Старт</text>
+  <rect x="520" y="525" width="150" height="48" rx="10" fill="#fff" stroke="#999" stroke-width="2"/>
+  <text x="595" y="555" text-anchor="middle" font-size="15" fill="#333">Сброс</text>
+
+  <!-- точки цикла -->
+  <circle cx="468" cy="604" r="8" fill="#888"/>
+  <circle cx="494" cy="604" r="8" fill="#888"/>
+  <circle cx="520" cy="604" r="8" fill="#ccc"/>
+  <circle cx="546" cy="604" r="8" fill="#ccc"/>
+  <text x="576" y="609" font-size="11" fill="#999">цикл</text>
+
+  <!-- статистика -->
+  <rect x="275" y="630" width="450" height="86" rx="10" fill="#f5f5f5" stroke="#999"/>
+  <text x="290" y="652" font-size="12" font-weight="bold" fill="#555">📊 Статистика</text>
+  <rect x="290" y="662" width="100" height="44" rx="6" fill="#fff" stroke="#bbb"/>
+  <text x="340" y="682" text-anchor="middle" font-size="14" font-weight="bold" fill="#333">3</text>
+  <text x="340" y="698" text-anchor="middle" font-size="9" fill="#999">сессий сегодня</text>
+  <rect x="400" y="662" width="100" height="44" rx="6" fill="#fff" stroke="#bbb"/>
+  <text x="450" y="682" text-anchor="middle" font-size="14" font-weight="bold" fill="#333">75</text>
+  <text x="450" y="698" text-anchor="middle" font-size="9" fill="#999">минут сегодня</text>
+  <rect x="510" y="662" width="100" height="44" rx="6" fill="#fff" stroke="#bbb"/>
+  <text x="560" y="682" text-anchor="middle" font-size="14" font-weight="bold" fill="#333">10</text>
+  <text x="560" y="698" text-anchor="middle" font-size="9" fill="#999">сессий всего</text>
+  <rect x="620" y="662" width="90" height="44" rx="6" fill="#fff" stroke="#bbb"/>
+  <text x="665" y="682" text-anchor="middle" font-size="14" font-weight="bold" fill="#333">250</text>
+  <text x="665" y="698" text-anchor="middle" font-size="9" fill="#999">минут всего</text>
+
+  <!-- аннотации -->
+  <path d="M 155 175 L 268 175" stroke="#c0392b" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="40" y="165" font-size="13" fill="#c0392b">вкладки-навигация:</text>
+  <text x="40" y="182" font-size="13" fill="#c0392b">3 экрана приложения</text>
+  <path d="M 845 550 L 678 550" stroke="#c0392b" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="770" y="535" font-size="13" fill="#c0392b">Старт / Пауза</text>
+  <text x="770" y="552" font-size="13" fill="#c0392b">Space, R —</text>
+  <text x="770" y="569" font-size="13" fill="#c0392b">горячие клавиши</text>
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+      <path d="M0,0 L10,4 L0,8 z" fill="#c0392b"/>
+    </marker>
+  </defs>
+</svg>

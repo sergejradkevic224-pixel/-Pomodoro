@@ -2,20 +2,19 @@
 
 /* ==========================================================
    Слой: UI (контроллер)
-   Связывает DOM (index.html) с ядром PomodoroCore и слоем данных.
-   Здесь живут только: DOM, таймер-тик, звук и уведомления.
-   Вся бизнес-логика — в src/core/, сохранение — в src/data/.
+   Связывает DOM (index.html) с ядром PomodoroCore и слоем данных
+   (TimerRepository → JsonStore). Здесь живут только: DOM, таймер-тик,
+   звук, уведомления и вывод сообщений об ошибках.
    ========================================================== */
 
 (function () {
-  /* ---------- Слой данных ---------- */
-  const storage = new PersistentStorage('pomodoro');
+  /* ---------- Слой данных (асинхронный) ---------- */
+  const repo = new TimerRepository();
 
-  /* ---------- Ядро и статистика ---------- */
-  const core = new PomodoroCore(storage.get('settings', DEFAULTS));
-  const stats = new StatsTracker(storage.get('stats', {}));
-
-  let timerId = null; // id setInterval для тиков
+  /* ---------- Состояние (создаётся в init после загрузки) ---------- */
+  let core = null;
+  let stats = null;
+  let timerId = null;
 
   /* ---------- DOM ---------- */
   const el = {
@@ -38,11 +37,32 @@
     setAutoStart: document.getElementById('setAutoStart'),
     setSound: document.getElementById('setSound'),
     setNotify: document.getElementById('setNotify'),
-    resetSettingsBtn: document.getElementById('resetSettingsBtn')
+    resetSettingsBtn: document.getElementById('resetSettingsBtn'),
+    exportBtn: document.getElementById('exportBtn'),
+    importBtn: document.getElementById('importBtn'),
+    importFile: document.getElementById('importFile'),
+    toast: document.getElementById('toast')
   };
 
   const RING_RADIUS = 115;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+  let toastTimer = null;
+
+  /* ---------- Сообщения об ошибках (логирование + toast) ---------- */
+  function toast(message, kind) {
+    if (!el.toast) return;
+    el.toast.textContent = message;
+    el.toast.classList.toggle('error', kind === 'error');
+    el.toast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.toast.hidden = true; }, 5000);
+  }
+
+  function showError(e) {
+    const msg = e && e.message ? e.message : String(e);
+    console.warn('[Pomodoro] ' + msg);
+    toast('Ошибка данных: ' + msg, 'error');
+  }
 
   /* ---------- Вспомогательные ---------- */
   function fmt(ms) {
@@ -53,11 +73,11 @@
   }
 
   function saveSettings() {
-    storage.set('settings', core.settings);
+    repo.saveSettings(core.settings).catch(showError);
   }
 
   function saveStats() {
-    storage.set('stats', stats.toJSON());
+    repo.saveStats(stats).catch(showError);
   }
 
   /* ---------- Отрисовка ---------- */
@@ -65,7 +85,6 @@
     const snap = core.snapshot();
     const total = core.durationMs(snap.mode);
 
-    // Акцентный цвет текущего режима
     document.documentElement.style.setProperty(
       '--accent',
       snap.mode === 'work' ? '#e8503a' : snap.mode === 'short' ? '#2fbf71' : '#3d8bfd'
@@ -75,17 +94,14 @@
     el.modeLabel.textContent = snap.modeLabel;
     document.title = fmt(snap.remaining) + ' — ' + snap.modeLabel;
 
-    // Круговой индикатор: полное кольцо в начале интервала, пустое в конце
     const progress = total > 0 ? snap.remaining / total : 0;
     el.ring.style.strokeDasharray = RING_CIRCUMFERENCE;
     el.ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - progress);
 
-    // Кнопка старт/пауза
     el.startPauseBtn.textContent = snap.running
       ? 'Пауза'
       : snap.remaining >= total ? 'Старт' : 'Продолжить';
 
-    // Активный режим в навигации
     document.querySelectorAll('.mode-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === snap.mode);
     });
@@ -148,7 +164,6 @@
 
   function tick() {
     const event = core.tick(Date.now());
-
     if (event.status === 'done') {
       stopTicker();
       handleIntervalEnd(event.completedInterval);
@@ -156,20 +171,17 @@
     render();
   }
 
-  /* ---------- Обработка завершения интервала ---------- */
   function handleIntervalEnd(interval) {
     if (interval.sessionAdded) {
       stats.addSession(interval.focusMinutes);
       saveStats();
     }
-
     playBeep();
     showNotification(interval.finishedMode);
-
     if (core.settings.autoStart) start();
   }
 
-  /* ---------- Звуковой сигнал (Web Audio API, без внешних файлов) ---------- */
+  /* ---------- Звук (Web Audio API) ---------- */
   function playBeep() {
     if (!core.settings.sound) return;
     try {
@@ -227,7 +239,6 @@
   }
 
   function readSettingsFromForm() {
-    // Валидация — внутри ядра (validateSettings)
     core.updateSettings({
       work: el.setWork.value,
       short: el.setShort.value,
@@ -238,61 +249,109 @@
       notifications: el.setNotify.checked
     });
     saveSettings();
-    fillSettingsForm(); // подтягиваем значения, приведённые к валидным
+    fillSettingsForm();
     render();
   }
 
+  /* ---------- Импорт / экспорт данных ---------- */
+  function bindDataButtons() {
+    el.exportBtn.addEventListener('click', async () => {
+      try {
+        const name = await repo.exportBackup();
+        toast('✅ Экспорт: файл ' + name + ' скачан');
+      } catch (e) {
+        showError(e);
+      }
+    });
+
+    el.importBtn.addEventListener('click', () => el.importFile.click());
+
+    el.importFile.addEventListener('change', async () => {
+      const file = el.importFile.files && el.importFile.files[0];
+      try {
+        const result = await repo.importBackup(file);
+        core.updateSettings(result.settings);
+        stats = new StatsTracker(result.stats);
+        saveSettings();
+        saveStats();
+        fillSettingsForm();
+        render();
+        toast('✅ Данные импортированы из файла');
+      } catch (e) {
+        showError(e);
+      }
+      el.importFile.value = '';
+    });
+  }
+
   /* ---------- Обработчики событий ---------- */
-  el.startPauseBtn.addEventListener('click', () => {
-    core.running ? pause() : start();
-  });
+  function bindEvents() {
+    el.startPauseBtn.addEventListener('click', () => {
+      core.running ? pause() : start();
+    });
 
-  el.resetBtn.addEventListener('click', reset);
+    el.resetBtn.addEventListener('click', reset);
 
-  el.modesNav.addEventListener('click', (e) => {
-    const btn = e.target.closest('.mode-btn');
-    if (!btn) return;
-    stopTicker();
-    core.switchMode(btn.dataset.mode);
-    render();
-  });
+    el.modesNav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      stopTicker();
+      core.switchMode(btn.dataset.mode);
+      render();
+    });
 
-  [el.setWork, el.setShort, el.setLong, el.setCycles,
-   el.setAutoStart, el.setSound, el.setNotify].forEach((input) => {
-    input.addEventListener('change', readSettingsFromForm);
-  });
+    [el.setWork, el.setShort, el.setLong, el.setCycles,
+     el.setAutoStart, el.setSound, el.setNotify].forEach((input) => {
+      input.addEventListener('change', readSettingsFromForm);
+    });
 
-  el.resetSettingsBtn.addEventListener('click', () => {
-    core.updateSettings(DEFAULTS);
-    saveSettings();
+    el.resetSettingsBtn.addEventListener('click', () => {
+      core.updateSettings(DEFAULTS);
+      saveSettings();
+      fillSettingsForm();
+      render();
+    });
+
+    el.clearStatsBtn.addEventListener('click', () => {
+      if (!confirm('Сбросить всю статистику?')) return;
+      stats.clear();
+      saveStats();
+      renderStats();
+    });
+
+    bindDataButtons();
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea, select')) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        core.running ? pause() : start();
+      } else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
+        reset();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && core.running) tick();
+    });
+  }
+
+  /* ---------- Инициализация: загрузка данных → ядро → UI ---------- */
+  async function init() {
+    try {
+      const settings = await repo.loadSettings(DEFAULTS);
+      stats = await repo.loadStats();
+      core = new PomodoroCore(settings);
+    } catch (e) {
+      // Данные не читаются — работаем на дефолтах, но сообщаем об ошибке
+      showError(e);
+      core = new PomodoroCore(DEFAULTS);
+      stats = new StatsTracker({});
+    }
     fillSettingsForm();
     render();
-  });
+    bindEvents();
+  }
 
-  el.clearStatsBtn.addEventListener('click', () => {
-    if (!confirm('Сбросить всю статистику?')) return;
-    stats.clear();
-    saveStats();
-    renderStats();
-  });
-
-  /* Горячие клавиши: Space — старт/пауза, R — сброс */
-  document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea, select')) return;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      core.running ? pause() : start();
-    } else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
-      reset();
-    }
-  });
-
-  /* Точность после ухода вкладки в фон: пересчитываем остаток при возврате */
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && core.running) tick();
-  });
-
-  /* ---------- Инициализация ---------- */
-  fillSettingsForm();
-  render();
+  init().catch(showError);
 })();
